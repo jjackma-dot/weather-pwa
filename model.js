@@ -40,6 +40,19 @@
     return mm1h >= 30 ? 4 : mm1h >= 15 ? 3 : mm1h >= 3 ? 2 : 1;
   }
 
+  // 하늘: 구름 양 평균 60% 미만이면 맑음(기상청 맑음·구름조금), 이상이면 흐림(구름많음·흐림)
+  function cloudOf(h) {
+    if (h.cloud != null) return h.cloud;
+    const c = h.code;
+    if (c == null) return null;
+    return c <= 1 ? 10 : c === 2 ? 50 : 100;
+  }
+  function skyOf(list) {
+    const v = list.map(cloudOf).filter(x => x != null);
+    if (!v.length) return null;
+    return v.reduce((a, x) => a + x, 0) / v.length < 60 ? "clear" : "cloudy";
+  }
+
   function buildModel(j, nowMs) {
     const off = (j.utc_offset_seconds || 0) * 1000;
     const local = ms => new Date(ms + off); // getUTC* 로 현지 시각을 읽음
@@ -49,6 +62,7 @@
       ms: s * 1000,
       temp: H.temperature_2m[i],
       code: H.weather_code[i],
+      cloud: H.cloud_cover ? H.cloud_cover[i] ?? null : null,
       rain: H.precipitation[i + 1] ?? null,
       prob: H.precipitation_probability[i + 1] ?? null,
     }));
@@ -69,6 +83,7 @@
           prob: inBlock.length ? Math.max(...inBlock.map(h => h.prob)) : null,
           rain: Math.round(inBlock.reduce((a, h) => a + (h.rain || 0), 0) * 10) / 10,
           max1h: inBlock.reduce((a, h) => Math.max(a, h.rain || 0), 0),
+          sky: skyOf(hours.filter(h => h.ms >= from && h.ms < to)),
           past: to <= nowMs,
           current: from <= nowMs && nowMs < to,
         });

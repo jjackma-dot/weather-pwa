@@ -29,7 +29,7 @@
   async function fetchWeather(lat, lon) {
     const url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat.toFixed(4) + "&longitude=" + lon.toFixed(4) +
       "&current=temperature_2m,weather_code,is_day" +
-      "&hourly=temperature_2m,weather_code,precipitation,precipitation_probability" +
+      "&hourly=temperature_2m,weather_code,cloud_cover,precipitation,precipitation_probability" +
       "&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_sum,precipitation_probability_max" +
       "&forecast_days=8&timezone=auto&timeformat=unixtime";
     const r = await fetch(url);
@@ -196,7 +196,7 @@
       row.appendChild(th);
       for (const b of d.blocks) {
         const td = row.insertCell();
-        td.className = "cell r" + WX.rainLevel(b.max1h) + (b.past ? " past" : "") + (b.current ? " now" : "");
+        td.className = "cell r" + WX.rainLevel(b.max1h) + (b.sky ? " " + b.sky : "") + (b.past ? " past" : "") + (b.current ? " now" : "");
         if (!b.past && b.prob != null) {
           const pn = document.createElement("span");
           pn.className = "pn p" + Math.max(1, WX.level(b.prob));
@@ -209,7 +209,7 @@
             td.appendChild(r);
           }
         }
-        td.setAttribute("aria-label", d.name + " " + b.hour + "시부터 3시간 강수확률 " + (b.prob == null ? "정보 없음" : b.prob + "%") + ", 강수량 " + mm(b.rain) + (b.rain > 0 ? ", " + RAIN_WORD[WX.rainLevel(b.max1h)] : ""));
+        td.setAttribute("aria-label", d.name + " " + b.hour + "시부터 3시간 강수확률 " + (b.prob == null ? "정보 없음" : b.prob + "%") + ", 강수량 " + mm(b.rain) + (b.rain > 0 ? ", " + RAIN_WORD[WX.rainLevel(b.max1h)] : b.sky ? ", " + (b.sky === "clear" ? "맑음" : "흐림") : ""));
         td.title = b.hour + "~" + (b.hour + 3) + "시 · " + (b.prob ?? "-") + "% · " + mm(b.rain);
       }
       const sum = row.insertCell();

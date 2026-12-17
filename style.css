@@ -8,6 +8,7 @@
   --lv3: #6FA4E8; --lv3-ink: #06243F;
   --lv4: #0B57D0; --lv4-ink: #FFFFFF;
   --lv5: #6A1B9A; --lv5-ink: #FFFFFF;
+  --sun: #FFF6D0; --sun-ink: #1C1C1E;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -20,6 +21,7 @@
     --lv3: #2F6CC0; --lv3-ink: #FFFFFF;
     --lv4: #8AB4F8; --lv4-ink: #0B1F3A;
     --lv5: #D7AEFB; --lv5-ink: #2B0B45;
+    --sun: #4A3F12; --sun-ink: #FFF4CC;
   }
 }
 * { box-sizing: border-box; }
@@ -88,11 +90,12 @@ main { max-width: 720px; margin: 0 auto; padding: max(16px, env(safe-area-inset-
 .week td.sum { font-size: 12px; color: var(--soft); text-align: right; white-space: nowrap; padding-left: 4px; }
 .week td.sum b { display: block; color: var(--ink); font-size: 13px; }
 .r0 { background: var(--lv1); color: var(--ink); }
+.r0.clear { background: var(--sun); color: var(--sun-ink); }
 .r1 { background: var(--lv2); color: var(--lv2-ink); }
 .r2 { background: var(--lv3); color: var(--lv3-ink); }
 .r3 { background: var(--lv4); color: var(--lv4-ink); }
 .r4 { background: var(--lv5); color: var(--lv5-ink); }
-.card .r0 { box-shadow: inset 0 0 0 1px var(--track); }
+.card .r0:not(.clear) { box-shadow: inset 0 0 0 1px var(--track); }
 /* 숫자 진하기 = 강수확률 */
 .pn { display: block; }
 .p1 { font-weight: 400; opacity: 0.6; }
