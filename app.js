@@ -117,6 +117,7 @@
     const gps = sel().mode === "gps";
     $("placeIcon").textContent = gps ? "📍" : "🔎";
     $("placeName").textContent = s.place || (gps ? "현재 위치" : "선택한 장소");
+    $("toGps").hidden = gps;
     if (!s.data) return;
     const m = WX.buildModel(s.data, Date.now());
     $("nowIcon").textContent = WX.icon(m.now.code, m.now.isDay);
@@ -346,7 +347,9 @@
     const q = $("q").value.trim();
     if (q) doSearch(q);
   });
-  $("useGps").addEventListener("click", () => { put(SEL, { mode: "gps" }); closeSearch(); refresh(); });
+  const backToGps = () => { put(SEL, { mode: "gps" }); closeSearch(); $("toGps").hidden = true; refresh(); };
+  $("useGps").addEventListener("click", backToGps);
+  $("toGps").addEventListener("click", backToGps);
   $("closeSearch").addEventListener("click", closeSearch);
   $("openSearch").addEventListener("click", () => ($("search").hidden ? openSearch() : closeSearch()));
   $("place").addEventListener("click", () => ($("search").hidden ? openSearch() : closeSearch()));

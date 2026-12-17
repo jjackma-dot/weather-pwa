@@ -1,5 +1,5 @@
 // 앱 화면 파일만 저장해 두고, 날씨·지명 요청은 항상 네트워크로 보냄
-const CACHE = "wx-shell-v7";
+const CACHE = "wx-shell-v8";
 const SHELL = ["./", "index.html", "style.css", "model.js", "app.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", e => {

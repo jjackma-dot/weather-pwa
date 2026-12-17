@@ -33,6 +33,11 @@ main { max-width: 720px; margin: 0 auto; padding: max(16px, env(safe-area-inset-
   font: inherit; font-size: 17px; font-weight: 600; padding: 10px 0; cursor: pointer;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.gps-btn {
+  flex: none; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; cursor: pointer;
+  background: var(--ink); color: var(--ground); font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap;
+}
+.gps-btn[hidden] { display: none; }
 .icon-btn {
   width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer;
   background: var(--box); color: var(--ink); font-size: 22px; line-height: 1;
