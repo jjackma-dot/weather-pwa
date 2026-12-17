@@ -1,14 +1,17 @@
-// 강수 날씨 PWA: 현재 위치(권한이 없으면 봉명동)로 Open-Meteo 예보를 보여 줌
+// 강수 날씨 PWA: 현재 위치 또는 검색한 장소의 Open-Meteo 예보를 보여 줌
 (function () {
   "use strict";
   const DEFAULT = { lat: 36.355, lon: 127.344, place: "대전 유성구 봉명동" };
-  const KEY = "wx-last";
+  const KEY = "wx-last";       // 마지막으로 본 날씨
+  const SEL = "wx-sel";        // 지금 보는 장소: {mode:"gps"} 또는 {mode:"place", lat, lon, name}
+  const RECENT = "wx-recent";  // 최근 조회한 장소 (최대 8개)
   const STALE = 15 * 60 * 1000;
   const $ = id => document.getElementById(id);
   let busy = false;
 
-  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
-  const save = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
+  const get = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  const sel = () => get(SEL, { mode: "gps" });
 
   function locate() {
     return new Promise(resolve => {
@@ -34,25 +37,50 @@
     return j;
   }
 
+  // OpenStreetMap 주소 → "유성구 봉명동" 같은 짧은 이름
+  function shortName(a, fallback) {
+    const gu = a.borough || a.city_district || a.county || "";
+    const dong = a.quarter || a.suburb || a.neighbourhood || a.village || a.hamlet || "";
+    return [gu, dong].filter(Boolean).join(" ") || a.city || a.town || a.province || a.state || fallback || "";
+  }
+
   async function fetchPlace(lat, lon) {
     const url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=ko&lat=" +
       lat.toFixed(4) + "&lon=" + lon.toFixed(4);
     const r = await fetch(url);
     if (!r.ok) throw new Error("place " + r.status);
-    const a = (await r.json()).address || {};
-    const gu = a.borough || a.city_district || a.county || "";
-    const dong = a.quarter || a.suburb || a.neighbourhood || a.village || a.hamlet || "";
-    const name = [gu, dong].filter(Boolean).join(" ") || a.city || a.town || a.province || a.state;
+    const name = shortName((await r.json()).address || {});
     if (!name) throw new Error("place empty");
     return name;
   }
 
+  async function searchPlaces(q) {
+    const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&accept-language=ko&q=" + encodeURIComponent(q);
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("search " + r.status);
+    const list = await r.json();
+    return (Array.isArray(list) ? list : []).map(p => {
+      const parts = String(p.display_name || "").split(",").map(s => s.trim()).filter(s => s && !/^\d{3,}$/.test(s));
+      const title = p.name || parts[0] || q;
+      const a = p.address || {};
+      const gu = a.borough || a.city_district || a.county || "";
+      return {
+        lat: Number(p.lat), lon: Number(p.lon),
+        name: gu && gu !== title ? gu + " " + title : title,
+        sub: parts.slice(1, 4).join(", "),
+      };
+    }).filter(p => isFinite(p.lat) && isFinite(p.lon));
+  }
+
   const t = v => Math.round(v) + "°";
   const mm = v => (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10) + "mm";
+  const mmShort = v => (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10);
   const hhmm = ms => new Date(ms).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
 
   function render(s) {
-    $("placeName").textContent = s.place || "현재 위치";
+    const gps = sel().mode === "gps";
+    $("placeIcon").textContent = gps ? "📍" : "🔎";
+    $("placeName").textContent = s.place || (gps ? "현재 위치" : "선택한 장소");
     if (!s.data) return;
     const m = WX.buildModel(s.data, Date.now());
     $("nowIcon").textContent = WX.icon(m.now.code, m.now.isDay);
@@ -121,9 +149,17 @@
       for (const b of d.blocks) {
         const td = row.insertCell();
         td.className = "cell lv" + Math.max(1, WX.level(b.prob)) + (b.past ? " past" : "") + (b.current ? " now" : "");
-        td.textContent = b.prob == null || b.past ? "" : b.prob;
-        td.setAttribute("aria-label", d.name + " " + b.hour + "시부터 3시간 강수확률 " + (b.prob == null ? "정보 없음" : b.prob + "%") + (b.rain > 0 ? ", " + mm(b.rain) : ""));
-        td.title = b.hour + "~" + (b.hour + 3) + "시" + (b.rain > 0 ? " · " + mm(b.rain) : "");
+        if (!b.past && b.prob != null) {
+          td.append(String(b.prob));
+          if (b.rain > 0) {
+            const r = document.createElement("span");
+            r.className = "mm";
+            r.textContent = mmShort(b.rain);
+            td.appendChild(r);
+          }
+        }
+        td.setAttribute("aria-label", d.name + " " + b.hour + "시부터 3시간 강수확률 " + (b.prob == null ? "정보 없음" : b.prob + "%") + ", 강수량 " + mm(b.rain));
+        td.title = b.hour + "~" + (b.hour + 3) + "시 · " + (b.prob ?? "-") + "% · " + mm(b.rain);
       }
       const sum = row.insertCell();
       sum.className = "sum";
@@ -134,54 +170,148 @@
     }
   }
 
-  async function refresh(relocate) {
+  async function refresh() {
     if (busy) return;
     busy = true;
     $("refresh").classList.add("spin");
-    const notice = $("notice");
-    const last = load();
-    let s = last ? { ...last } : { ...DEFAULT };
-    let note = "";
+    const cur = sel();
+    const last = get(KEY, null);
+    const same = last && last.data && last.mode === cur.mode && (cur.mode === "gps" || (last.lat === cur.lat && last.lon === cur.lon));
+    let s = null, note = "";
     try {
-      if (relocate !== false) {
+      if (cur.mode === "place") {
+        s = { mode: "place", lat: cur.lat, lon: cur.lon, place: cur.name };
+      } else {
+        const lastGps = get("wx-gps", null);
+        s = { mode: "gps", ...(lastGps || DEFAULT) };
         const pos = await locate();
         if (pos.error) {
-          if (!last) note = "위치 권한이 없어 대전 유성구 봉명동 기준으로 보여 드려요.";
-          else note = "위치를 찾지 못해 마지막 위치 기준으로 보여 드려요.";
+          note = lastGps ? "위치를 찾지 못해 마지막 위치 기준으로 보여 드려요." : "위치 권한이 없어 대전 유성구 봉명동 기준으로 보여 드려요.";
         } else {
-          const moved = !last || Math.abs(pos.lat - last.lat) > 0.005 || Math.abs(pos.lon - last.lon) > 0.005;
+          const moved = !lastGps || Math.abs(pos.lat - lastGps.lat) > 0.005 || Math.abs(pos.lon - lastGps.lon) > 0.005;
           s.lat = pos.lat; s.lon = pos.lon;
-          if (moved) s.place = "현재 위치";
+          if (moved) {
+            try { s.place = await fetchPlace(pos.lat, pos.lon); } catch { s.place = "현재 위치"; }
+          }
+          put("wx-gps", { lat: s.lat, lon: s.lon, place: s.place });
         }
       }
       s.data = await fetchWeather(s.lat, s.lon);
       s.at = Date.now();
-      if (!s.place || s.place === "현재 위치") {
-        try { s.place = await fetchPlace(s.lat, s.lon); } catch { s.place = "현재 위치"; }
-      }
-      save(s);
+      put(KEY, s);
     } catch (e) {
-      note = "날씨를 불러오지 못했어요. 잠시 후 새로 고침을 눌러 주세요." + (last ? " 지금은 " + hhmm(last.at) + " 기준이에요." : "");
-      s = last || s;
+      note = "날씨를 불러오지 못했어요. 잠시 후 새로 고침을 눌러 주세요." + (same ? " 지금은 " + hhmm(last.at) + " 기준이에요." : "");
+      s = same ? last : { ...(s || {}), data: null };
     } finally {
       busy = false;
       $("refresh").classList.remove("spin");
     }
-    notice.hidden = !note;
-    notice.textContent = note;
+    $("notice").hidden = !note;
+    $("notice").textContent = note;
+    if (!s.data) clearWeather();
     render(s);
   }
 
-  $("refresh").addEventListener("click", () => refresh(true));
-  $("place").addEventListener("click", () => refresh(true));
+  function clearWeather() {
+    for (const id of ["nowIcon", "nowWord", "hiLo", "rain48", "nextRain", "updated"]) $(id).textContent = "";
+    $("nowTemp").textContent = "--°";
+    $("chart48").textContent = "";
+    $("week").textContent = "";
+  }
+
+  // ---- 장소 검색과 최근 장소 ----
+  function openSearch() {
+    $("search").hidden = false;
+    renderRecent();
+    $("q").focus();
+  }
+  function closeSearch() {
+    $("search").hidden = true;
+    $("results").textContent = "";
+    $("searchMsg").hidden = true;
+  }
+
+  function placeItem(p, onPick, onDelete) {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "pick";
+    const name = document.createElement("b");
+    name.textContent = p.name;
+    b.appendChild(name);
+    if (p.sub) {
+      const sub = document.createElement("span");
+      sub.textContent = p.sub;
+      b.appendChild(sub);
+    }
+    b.addEventListener("click", () => onPick(p));
+    li.appendChild(b);
+    if (onDelete) {
+      const x = document.createElement("button");
+      x.type = "button";
+      x.className = "del";
+      x.textContent = "✕";
+      x.setAttribute("aria-label", p.name + " 최근 목록에서 지우기");
+      x.addEventListener("click", () => onDelete(p));
+      li.appendChild(x);
+    }
+    return li;
+  }
+
+  function renderRecent() {
+    const list = get(RECENT, []);
+    const ul = $("recent");
+    ul.textContent = "";
+    $("recentTitle").textContent = list.length ? "최근 조회한 장소" : "최근 조회한 장소 없음";
+    for (const p of list) ul.appendChild(placeItem(p, choose, removeRecent));
+  }
+
+  function removeRecent(p) {
+    put(RECENT, get(RECENT, []).filter(r => !(r.lat === p.lat && r.lon === p.lon)));
+    renderRecent();
+  }
+
+  function choose(p) {
+    const item = { lat: Math.round(p.lat * 1e4) / 1e4, lon: Math.round(p.lon * 1e4) / 1e4, name: p.name, sub: p.sub || "" };
+    const list = get(RECENT, []).filter(r => !(Math.abs(r.lat - item.lat) < 1e-3 && Math.abs(r.lon - item.lon) < 1e-3));
+    put(RECENT, [item, ...list].slice(0, 8));
+    put(SEL, { mode: "place", lat: item.lat, lon: item.lon, name: item.name });
+    closeSearch();
+    refresh();
+  }
+
+  async function doSearch(q) {
+    const msg = $("searchMsg"), ul = $("results");
+    ul.textContent = "";
+    msg.hidden = false;
+    msg.textContent = "찾는 중…";
+    try {
+      const found = await searchPlaces(q);
+      msg.textContent = found.length ? "검색 결과 " + found.length + "곳" : "검색 결과가 없어요. 다른 이름으로 찾아보세요.";
+      for (const p of found) ul.appendChild(placeItem(p, choose));
+    } catch {
+      msg.textContent = "검색하지 못했어요. 잠시 후 다시 해 주세요.";
+    }
+  }
+
+  $("searchForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const q = $("q").value.trim();
+    if (q) doSearch(q);
+  });
+  $("useGps").addEventListener("click", () => { put(SEL, { mode: "gps" }); closeSearch(); refresh(); });
+  $("closeSearch").addEventListener("click", closeSearch);
+  $("openSearch").addEventListener("click", () => ($("search").hidden ? openSearch() : closeSearch()));
+  $("place").addEventListener("click", () => ($("search").hidden ? openSearch() : closeSearch()));
+  $("refresh").addEventListener("click", () => refresh());
   document.addEventListener("visibilitychange", () => {
-    const s = load();
-    if (document.visibilityState === "visible" && (!s || Date.now() - s.at > STALE)) refresh(true);
+    const s = get(KEY, null);
+    if (document.visibilityState === "visible" && (!s || Date.now() - s.at > STALE)) refresh();
   });
 
-  const cached = load();
-  if (cached) render(cached);
-  refresh(true);
+  const cached = get(KEY, null);
+  if (cached && cached.data) render(cached);
+  refresh();
 
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));

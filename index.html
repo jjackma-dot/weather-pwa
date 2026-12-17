@@ -13,12 +13,26 @@
 <body>
   <main id="app">
     <header class="top">
-      <button id="place" class="place" type="button" aria-label="현재 위치 다시 찾기">
-        <span aria-hidden="true">📍</span> <span id="placeName">위치 찾는 중…</span>
+      <button id="place" class="place" type="button" aria-label="장소 바꾸기">
+        <span id="placeIcon" aria-hidden="true">📍</span> <span id="placeName">위치 찾는 중…</span> <span class="caret" aria-hidden="true">▾</span>
       </button>
+      <button id="openSearch" class="icon-btn" type="button" aria-label="장소 검색">🔍</button>
       <button id="refresh" class="icon-btn" type="button" aria-label="새로 고침">↻</button>
     </header>
     <p id="notice" class="notice" hidden></p>
+
+    <section id="search" class="search" hidden>
+      <form id="searchForm" class="search-row" role="search">
+        <input id="q" type="search" placeholder="동, 구, 도시, 장소 이름" autocomplete="off" enterkeyhint="search" aria-label="장소 이름">
+        <button type="submit" class="btn">검색</button>
+        <button type="button" id="closeSearch" class="icon-btn small" aria-label="닫기">✕</button>
+      </form>
+      <button id="useGps" class="row-btn" type="button"><span aria-hidden="true">📍</span> 현재 위치 사용</button>
+      <p id="searchMsg" class="search-msg" hidden></p>
+      <ul id="results" class="list"></ul>
+      <h3 id="recentTitle" class="list-title">최근 조회한 장소</h3>
+      <ul id="recent" class="list"></ul>
+    </section>
 
     <section class="hero" aria-live="polite">
       <div class="hero-main">
@@ -40,7 +54,7 @@
     </section>
 
     <section class="card">
-      <h2>일주일 강수확률 <small>3시간 단위</small></h2>
+      <h2>일주일 강수 <small>3시간 단위 · 위 확률(%) 아래 강수량(mm)</small></h2>
       <div class="grid-wrap">
         <table id="week" class="week"></table>
       </div>
