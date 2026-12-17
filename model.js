@@ -34,6 +34,12 @@
     return p >= 60 ? 4 : p >= 40 ? 3 : p >= 20 ? 2 : 1;
   }
 
+  // 비 세기(시간당 최대 강수량, 기상청 용어): 0 없음, 1 약한 비 3mm 미만, 2 비 3~15, 3 강한 비 15~30, 4 매우 강한 비 30 이상
+  function rainLevel(mm1h) {
+    if (!(mm1h > 0)) return 0;
+    return mm1h >= 30 ? 4 : mm1h >= 15 ? 3 : mm1h >= 3 ? 2 : 1;
+  }
+
   function buildModel(j, nowMs) {
     const off = (j.utc_offset_seconds || 0) * 1000;
     const local = ms => new Date(ms + off); // getUTC* 로 현지 시각을 읽음
@@ -62,6 +68,7 @@
           hour: b * 3,
           prob: inBlock.length ? Math.max(...inBlock.map(h => h.prob)) : null,
           rain: Math.round(inBlock.reduce((a, h) => a + (h.rain || 0), 0) * 10) / 10,
+          max1h: inBlock.reduce((a, h) => Math.max(a, h.rain || 0), 0),
           past: to <= nowMs,
           current: from <= nowMs && nowMs < to,
         });
@@ -126,7 +133,7 @@
     return { ...j, hourly: { ...H, precipitation: pr, precipitation_probability: pp }, kmaUntil: until, kmaBase: kma.base };
   }
 
-  const api = { word, icon, level, buildModel, mergeKma };
+  const api = { word, icon, level, rainLevel, buildModel, mergeKma };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WX = api;
 })(this);

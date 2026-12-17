@@ -167,6 +167,8 @@
     $("chart48").innerHTML = s;
   }
 
+  const RAIN_WORD = ["비 없음", "약한 비", "보통 비", "강한 비", "매우 강한 비"];
+
   function renderWeek(days) {
     const table = $("week");
     table.textContent = "";
@@ -194,9 +196,12 @@
       row.appendChild(th);
       for (const b of d.blocks) {
         const td = row.insertCell();
-        td.className = "cell lv" + Math.max(1, WX.level(b.prob)) + (b.past ? " past" : "") + (b.current ? " now" : "");
+        td.className = "cell r" + WX.rainLevel(b.max1h) + (b.past ? " past" : "") + (b.current ? " now" : "");
         if (!b.past && b.prob != null) {
-          td.append(String(b.prob));
+          const pn = document.createElement("span");
+          pn.className = "pn p" + Math.max(1, WX.level(b.prob));
+          pn.textContent = String(b.prob);
+          td.appendChild(pn);
           if (b.rain > 0) {
             const r = document.createElement("span");
             r.className = "mm";
@@ -204,7 +209,7 @@
             td.appendChild(r);
           }
         }
-        td.setAttribute("aria-label", d.name + " " + b.hour + "시부터 3시간 강수확률 " + (b.prob == null ? "정보 없음" : b.prob + "%") + ", 강수량 " + mm(b.rain));
+        td.setAttribute("aria-label", d.name + " " + b.hour + "시부터 3시간 강수확률 " + (b.prob == null ? "정보 없음" : b.prob + "%") + ", 강수량 " + mm(b.rain) + (b.rain > 0 ? ", " + RAIN_WORD[WX.rainLevel(b.max1h)] : ""));
         td.title = b.hour + "~" + (b.hour + 3) + "시 · " + (b.prob ?? "-") + "% · " + mm(b.rain);
       }
       const sum = row.insertCell();
