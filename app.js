@@ -40,8 +40,9 @@
   }
 
   // 기상청 단기예보: 한국 안에서만, 8초 안에 오지 않으면 건너뜀
-  async function fetchKma(lat, lon) {
-    if (!KMA_PROXY || lat < 32 || lat > 39.5 || lon < 123.5 || lon > 132) return null;
+  // 기상청 자료는 한국에서만: 나라를 알면 나라로(kr), 모르면 좌표 범위로 판단
+  async function fetchKma(lat, lon, cc) {
+    if (!KMA_PROXY || (cc && cc !== "kr") || lat < 32 || lat > 39.5 || lon < 123.5 || lon > 132) return null;
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 8000);
     try {
@@ -67,9 +68,10 @@
       lat.toFixed(4) + "&lon=" + lon.toFixed(4);
     const r = await fetch(url);
     if (!r.ok) throw new Error("place " + r.status);
-    const name = shortName((await r.json()).address || {});
+    const a = (await r.json()).address || {};
+    const name = shortName(a);
     if (!name) throw new Error("place empty");
-    return name;
+    return { name, cc: a.country_code || "" };
   }
 
   // 행정구역 단계: 1 도·광역시, 2 시·군, 3 구·읍·면, 4 동·리
@@ -91,8 +93,8 @@
       const area = !!level && (p.category === "boundary" || p.category === "place");
       const title = p.name || String(p.display_name || "").split(",")[0] || q;
       return area
-        ? { lat: Number(p.lat), lon: Number(p.lon), area, level, name: adminPath(a, level).join(" ") || title, sub: "" }
-        : { lat: Number(p.lat), lon: Number(p.lon), area, level: 9, name: title, sub: adminPath(a, 4).join(" ") };
+        ? { lat: Number(p.lat), lon: Number(p.lon), cc: a.country_code || "", area, level, name: adminPath(a, level).join(" ") || title, sub: "" }
+        : { lat: Number(p.lat), lon: Number(p.lon), cc: a.country_code || "", area, level: 9, name: title, sub: adminPath(a, 4).join(" ") };
     }).filter(p => isFinite(p.lat) && isFinite(p.lon));
   }
 
@@ -231,7 +233,7 @@
     let s = null, note = "";
     try {
       if (cur.mode === "place") {
-        s = { mode: "place", lat: cur.lat, lon: cur.lon, place: cur.name };
+        s = { mode: "place", lat: cur.lat, lon: cur.lon, place: cur.name, cc: cur.cc || "" };
       } else {
         const lastGps = get("wx-gps", null);
         s = { mode: "gps", ...(lastGps || DEFAULT) };
@@ -242,12 +244,12 @@
           const moved = !lastGps || Math.abs(pos.lat - lastGps.lat) > 0.005 || Math.abs(pos.lon - lastGps.lon) > 0.005;
           s.lat = pos.lat; s.lon = pos.lon;
           if (moved) {
-            try { s.place = await fetchPlace(pos.lat, pos.lon); } catch { s.place = "현재 위치"; }
+            try { const f = await fetchPlace(pos.lat, pos.lon); s.place = f.name; s.cc = f.cc; } catch { s.place = "현재 위치"; s.cc = ""; }
           }
-          put("wx-gps", { lat: s.lat, lon: s.lon, place: s.place });
+          put("wx-gps", { lat: s.lat, lon: s.lon, place: s.place, cc: s.cc || "" });
         }
       }
-      const [om, kma] = await Promise.all([fetchWeather(s.lat, s.lon), fetchKma(s.lat, s.lon).catch(() => "fail")]);
+      const [om, kma] = await Promise.all([fetchWeather(s.lat, s.lon), fetchKma(s.lat, s.lon, s.cc).catch(() => "fail")]);
       s.kmaFailed = kma === "fail";
       s.data = kma && kma !== "fail" ? WX.mergeKma(om, kma) : om;
       s.at = Date.now();
@@ -325,10 +327,10 @@
   }
 
   function choose(p) {
-    const item = { lat: Math.round(p.lat * 1e4) / 1e4, lon: Math.round(p.lon * 1e4) / 1e4, name: p.name, sub: p.sub || "" };
+    const item = { lat: Math.round(p.lat * 1e4) / 1e4, lon: Math.round(p.lon * 1e4) / 1e4, name: p.name, sub: p.sub || "", cc: p.cc || "" };
     const list = get(RECENT, []).filter(r => !(Math.abs(r.lat - item.lat) < 1e-3 && Math.abs(r.lon - item.lon) < 1e-3));
     put(RECENT, [item, ...list].slice(0, 8));
-    put(SEL, { mode: "place", lat: item.lat, lon: item.lon, name: item.name });
+    put(SEL, { mode: "place", lat: item.lat, lon: item.lon, name: item.name, cc: item.cc });
     closeSearch();
     refresh();
   }
