@@ -54,22 +54,40 @@
     return name;
   }
 
-  async function searchPlaces(q) {
-    const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&accept-language=ko&q=" + encodeURIComponent(q);
-    const r = await fetch(url);
+  // 행정구역 단계: 1 도·광역시, 2 시·군, 3 구·읍·면, 4 동·리
+  const LEVEL = { state: 1, province: 1, city: 2, county: 2, borough: 3, city_district: 3, town: 3, municipality: 3, quarter: 4, suburb: 4, village: 4, neighbourhood: 4, hamlet: 4 };
+  const uniq = arr => arr.filter((v, i) => v && arr.indexOf(v) === i);
+  function adminPath(a, upto) {
+    return uniq([a.province || a.state, a.city || a.county, a.borough || a.city_district || a.town || a.municipality,
+      a.quarter || a.suburb || a.village || a.neighbourhood || a.hamlet].slice(0, upto));
+  }
+
+  // 동·도로·건물·가게 등 자세한 장소 검색 (OpenStreetMap)
+  async function searchDetailed(q) {
+    const r = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&accept-language=ko&q=" + encodeURIComponent(q));
     if (!r.ok) throw new Error("search " + r.status);
     const list = await r.json();
     return (Array.isArray(list) ? list : []).map(p => {
-      const parts = String(p.display_name || "").split(",").map(s => s.trim()).filter(s => s && !/^\d{3,}$/.test(s));
-      const title = p.name || parts[0] || q;
       const a = p.address || {};
-      const gu = a.borough || a.city_district || a.county || "";
-      return {
-        lat: Number(p.lat), lon: Number(p.lon),
-        name: gu && gu !== title ? gu + " " + title : title,
-        sub: parts.slice(1, 4).join(", "),
-      };
+      const level = LEVEL[p.addresstype];
+      const area = !!level && (p.category === "boundary" || p.category === "place");
+      const title = p.name || String(p.display_name || "").split(",")[0] || q;
+      return area
+        ? { lat: Number(p.lat), lon: Number(p.lon), area, level, name: adminPath(a, level).join(" ") || title, sub: "" }
+        : { lat: Number(p.lat), lon: Number(p.lon), area, level: 9, name: title, sub: adminPath(a, 4).join(" ") };
     }).filter(p => isFinite(p.lat) && isFinite(p.lon));
+  }
+
+  async function searchPlaces(q) {
+    const all = await searchDetailed(q);
+    // 행정구역(도·시·구·동)을 큰 단위부터 먼저, 그다음 자세한 장소
+    all.sort((x, y) => x.level - y.level);
+    const out = [];
+    for (const p of all) {
+      const dup = out.some(o => o.name === p.name || (o.area && p.area && Math.abs(o.lat - p.lat) < 0.03 && Math.abs(o.lon - p.lon) < 0.03 && o.name.split(" ").pop() === p.name.split(" ").pop()));
+      if (!dup) out.push(p);
+    }
+    return out.slice(0, 10);
   }
 
   const t = v => Math.round(v) + "°";
