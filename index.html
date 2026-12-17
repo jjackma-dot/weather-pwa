@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>강수 날씨</title>
+  <meta name="theme-color" content="#0F55B5">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app">
+    <header class="top">
+      <button id="place" class="place" type="button" aria-label="현재 위치 다시 찾기">
+        <span aria-hidden="true">📍</span> <span id="placeName">위치 찾는 중…</span>
+      </button>
+      <button id="refresh" class="icon-btn" type="button" aria-label="새로 고침">↻</button>
+    </header>
+    <p id="notice" class="notice" hidden></p>
+
+    <section class="hero" aria-live="polite">
+      <div class="hero-main">
+        <span id="nowIcon" class="now-icon" aria-hidden="true"></span>
+        <span id="nowTemp" class="now-temp">--°</span>
+      </div>
+      <div class="hero-side">
+        <div id="nowWord" class="now-word"></div>
+        <div id="hiLo" class="hilo"></div>
+        <div id="rain48" class="rain48"></div>
+      </div>
+    </section>
+    <p id="nextRain" class="next-rain"></p>
+
+    <section class="card">
+      <h2>48시간 강수</h2>
+      <div id="chart48" class="chart48"></div>
+      <div class="chart-key"><span class="k-bar"></span> 강수량(mm) <span class="k-line"></span> 강수확률(%)</div>
+    </section>
+
+    <section class="card">
+      <h2>일주일 강수확률 <small>3시간 단위</small></h2>
+      <div class="grid-wrap">
+        <table id="week" class="week"></table>
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span class="lv lv1">~19</span><span class="lv lv2">20~39</span><span class="lv lv3">40~59</span><span class="lv lv4">60~</span>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span id="updated"></span>
+      <span>날씨: Open-Meteo · 지명: OpenStreetMap</span>
+    </footer>
+  </main>
+  <script src="model.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
