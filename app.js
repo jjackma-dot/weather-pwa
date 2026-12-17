@@ -7,7 +7,7 @@
   const RECENT = "wx-recent";  // 최근 조회한 장소 (최대 8개)
   const STALE = 15 * 60 * 1000;
   // 기상청 단기예보 중계 서버(Cloudflare Worker) 주소. 비어 있으면 Open-Meteo만 씀
-  const KMA_PROXY = "";
+  const KMA_PROXY = "https://kma-proxy.jjackma.workers.dev";
   const $ = id => document.getElementById(id);
   let busy = false;
 
