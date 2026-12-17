@@ -1,5 +1,5 @@
 // 앱 화면 파일만 저장해 두고, 날씨·지명 요청은 항상 네트워크로 보냄
-const CACHE = "wx-shell-v6";
+const CACHE = "wx-shell-v7";
 const SHELL = ["./", "index.html", "style.css", "model.js", "app.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", e => {
@@ -15,7 +15,7 @@ self.addEventListener("fetch", e => {
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
   // 새 버전을 먼저 받고, 오프라인이면 저장해 둔 화면을 씀
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: "no-cache" })
       .then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
       .catch(() => caches.match(e.request).then(r => r || caches.match("index.html")))
   );
