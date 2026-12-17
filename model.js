@@ -75,7 +75,7 @@
         max: D.temperature_2m_max[i],
         min: D.temperature_2m_min[i],
         code: D.weather_code[i],
-        sum: D.precipitation_sum[i],
+        sum: Math.round(blocks.reduce((a, b) => a + b.rain, 0) * 10) / 10,
         pmax: D.precipitation_probability_max[i],
         blocks,
       };
@@ -102,7 +102,31 @@
     };
   }
 
-  const api = { word, icon, level, buildModel };
+  // 기상청 단기예보(중계 서버 응답)를 Open-Meteo 자료에 덮어씀: 그 시각부터 1시간의 강수확률과 강수량
+  // kma.items: [{ t: ms, pop, pcp }] — pcp가 null(약한 비 같은 말)이면 Open-Meteo 강수량을 그대로 둠
+  // 3시간 간격 구간은 같은 값을 3시간에 나눠 씀(확률은 그대로, 강수량은 그 시각 값 그대로)
+  function mergeKma(j, kma) {
+    if (!kma || !Array.isArray(kma.items) || !kma.items.length) return j;
+    const H = j.hourly;
+    const pr = H.precipitation.slice(), pp = H.precipitation_probability.slice();
+    const idx = new Map(H.time.map((s, i) => [s * 1000, i]));
+    const items = kma.items.filter(x => x && isFinite(x.t)).sort((a, b) => a.t - b.t);
+    let until = null;
+    items.forEach((x, n) => {
+      const gap = n + 1 < items.length ? Math.min(3, Math.round((items[n + 1].t - x.t) / HOUR)) : 1;
+      for (let g = 0; g < Math.max(1, gap); g++) {
+        const i = idx.get(x.t + g * HOUR);
+        if (i == null || i + 1 >= pp.length) continue;
+        if (x.pop != null && isFinite(x.pop)) pp[i + 1] = x.pop;
+        if (x.pcp != null && isFinite(x.pcp)) pr[i + 1] = gap > 1 ? x.pcp / gap : x.pcp;
+        until = x.t + (g + 1) * HOUR;
+      }
+    });
+    if (until == null) return j;
+    return { ...j, hourly: { ...H, precipitation: pr, precipitation_probability: pp }, kmaUntil: until, kmaBase: kma.base };
+  }
+
+  const api = { word, icon, level, buildModel, mergeKma };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WX = api;
 })(this);

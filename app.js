@@ -6,6 +6,8 @@
   const SEL = "wx-sel";        // 지금 보는 장소: {mode:"gps"} 또는 {mode:"place", lat, lon, name}
   const RECENT = "wx-recent";  // 최근 조회한 장소 (최대 8개)
   const STALE = 15 * 60 * 1000;
+  // 기상청 단기예보 중계 서버(Cloudflare Worker) 주소. 비어 있으면 Open-Meteo만 씀
+  const KMA_PROXY = "";
   const $ = id => document.getElementById(id);
   let busy = false;
 
@@ -35,6 +37,22 @@
     const j = await r.json();
     if (!j.hourly || !j.daily || !j.current) throw new Error("weather shape");
     return j;
+  }
+
+  // 기상청 단기예보: 한국 안에서만, 8초 안에 오지 않으면 건너뜀
+  async function fetchKma(lat, lon) {
+    if (!KMA_PROXY || lat < 32 || lat > 39.5 || lon < 123.5 || lon > 132) return null;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 8000);
+    try {
+      const r = await fetch(KMA_PROXY.replace(/\/$/, "") + "/?lat=" + lat.toFixed(4) + "&lon=" + lon.toFixed(4), { signal: ctl.signal });
+      if (!r.ok) throw new Error("kma " + r.status);
+      const j = await r.json();
+      if (!Array.isArray(j.items)) throw new Error("kma shape");
+      return j;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   // OpenStreetMap 주소 → "유성구 봉명동" 같은 짧은 이름
@@ -113,6 +131,15 @@
     renderChart(m.hours);
     renderWeek(m.days);
     $("updated").textContent = "업데이트 " + hhmm(s.at);
+    const until = s.data.kmaUntil;
+    $("credit").textContent = until
+      ? "강수: 기상청 단기예보(" + dayHour(until) + "까지), 이후 Open-Meteo · 지명: OpenStreetMap"
+      : "날씨: Open-Meteo" + (KMA_PROXY && s.kmaFailed ? " (기상청 자료를 받지 못함)" : "") + " · 지명: OpenStreetMap";
+  }
+
+  function dayHour(ms) {
+    const d = new Date(ms);
+    return (d.getMonth() + 1) + "/" + d.getDate() + " " + d.getHours() + "시";
   }
 
   function renderChart(hours) {
@@ -214,7 +241,9 @@
           put("wx-gps", { lat: s.lat, lon: s.lon, place: s.place });
         }
       }
-      s.data = await fetchWeather(s.lat, s.lon);
+      const [om, kma] = await Promise.all([fetchWeather(s.lat, s.lon), fetchKma(s.lat, s.lon).catch(() => "fail")]);
+      s.kmaFailed = kma === "fail";
+      s.data = kma && kma !== "fail" ? WX.mergeKma(om, kma) : om;
       s.at = Date.now();
       put(KEY, s);
     } catch (e) {
