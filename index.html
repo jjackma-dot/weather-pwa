@@ -48,13 +48,33 @@
     </section>
     <p id="nextRain" class="next-rain"></p>
 
-    <section class="card">
+    <div class="seg" role="group" aria-label="보기 전환">
+      <button type="button" data-set="rain" aria-pressed="true">☔ 강수</button>
+      <button type="button" data-set="temp" aria-pressed="false">🌡️ 기온</button>
+    </div>
+
+    <section class="card" data-view="temp" hidden>
+      <h2>48시간 기온 <small>3시간마다 기온 표시</small></h2>
+      <div id="chartTemp" class="chart48"></div>
+    </section>
+
+    <section class="card" data-view="temp" hidden>
+      <h2>일주일 기온 <small>3시간 평균(°C)</small></h2>
+      <div class="grid-wrap">
+        <table id="weekTemp" class="week"></table>
+      </div>
+      <div class="legend tlegend" aria-hidden="true">
+        <span class="sw t1">-10</span><span class="sw t2">-5</span><span class="sw t3">0</span><span class="sw t4">5</span><span class="sw t5">10</span><span class="sw t6">15</span><span class="sw t7">20</span><span class="sw t8">25</span><span class="sw t9">30</span><span class="sw t10">30+</span>
+      </div>
+    </section>
+
+    <section class="card" data-view="rain">
       <h2>48시간 강수</h2>
       <div id="chart48" class="chart48"></div>
       <div class="chart-key"><span class="k-bar"></span> 시간당 강수량 <span class="k-bar u1"></span> 1mm 미만(기상청) <span class="k-line"></span> 강수확률</div>
     </section>
 
-    <section class="card">
+    <section class="card" data-view="rain">
       <h2>일주일 강수 <small>3시간 단위 · 위 확률(%) 아래 강수량(mm)</small></h2>
       <div class="grid-wrap">
         <table id="week" class="week"></table>

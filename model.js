@@ -53,6 +53,19 @@
     return v.reduce((a, x) => a + x, 0) / v.length < 60 ? "clear" : "cloudy";
   }
 
+  function avgTemp(list) {
+    const v = list.map(h => h.temp).filter(x => x != null && isFinite(x));
+    return v.length ? v.reduce((a, x) => a + x, 0) / v.length : null;
+  }
+  // 기온 색 단계 1~10: -10 이하, 5도 간격, 30 이상
+  function tempLevel(c) {
+    if (c == null) return 0;
+    const edges = [-10, -5, 0, 5, 10, 15, 20, 25, 30];
+    let k = 1;
+    while (k <= edges.length && c > edges[k - 1]) k++;
+    return k;
+  }
+
   function buildModel(j, nowMs) {
     const off = (j.utc_offset_seconds || 0) * 1000;
     const local = ms => new Date(ms + off); // getUTC* 로 현지 시각을 읽음
@@ -86,6 +99,7 @@
           prob: inBlock.length ? Math.max(...inBlock.map(h => h.prob)) : null,
           rain: Math.round(inBlock.reduce((a, h) => a + (h.rain || 0), 0) * 10) / 10,
           approx: inBlock.some(h => h.under1 && h.rain > 0),
+          temp: avgTemp(hours.filter(h => h.ms >= from && h.ms < to)),
           max1h: inBlock.reduce((a, h) => Math.max(a, h.rain || 0), 0),
           sky: skyOf(hours.filter(h => h.ms >= from && h.ms < to)),
           past: to <= nowMs,
@@ -157,7 +171,7 @@
     return { ...j, hourly: { ...H, precipitation: pr, precipitation_probability: pp, rain_under1: u1 }, kmaUntil: until, kmaBase: kma.base };
   }
 
-  const api = { word, icon, level, rainLevel, buildModel, mergeKma };
+  const api = { word, icon, level, rainLevel, tempLevel, buildModel, mergeKma };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WX = api;
 })(this);

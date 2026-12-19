@@ -5,6 +5,7 @@
   const KEY = "wx-last";       // 마지막으로 본 날씨
   const SEL = "wx-sel";        // 지금 보는 장소: {mode:"gps"} 또는 {mode:"place", lat, lon, name}
   const RECENT = "wx-recent";  // 최근 조회한 장소 (최대 8개)
+  const VIEW = "wx-view";      // 강수 또는 기온 화면: "rain" | "temp"
   const STALE = 15 * 60 * 1000;
   // 기상청 단기예보 중계 서버(Cloudflare Worker) 주소. 비어 있으면 Open-Meteo만 씀
   const KMA_PROXY = "https://kma-proxy.jjackma.workers.dev";
@@ -133,6 +134,8 @@
       : n.day + " " + n.hour + "시쯤 비 소식 (" + n.prob + "%)");
     renderChart(m.hours);
     renderWeek(m.days);
+    renderTempChart(m.hours);
+    renderWeekTemp(m.days);
     $("updated").textContent = "업데이트 " + hhmm(s.at);
     const until = s.data.kmaUntil;
     $("credit").textContent = until
@@ -143,6 +146,89 @@
   function dayHour(ms) {
     const d = new Date(ms);
     return (d.getMonth() + 1) + "/" + d.getDate() + " " + d.getHours() + "시";
+  }
+
+  function setView(v) {
+    v = v === "temp" ? "temp" : "rain";
+    put(VIEW, v);
+    for (const el of document.querySelectorAll("[data-view]")) el.hidden = el.dataset.view !== v;
+    for (const b of document.querySelectorAll(".seg button")) b.setAttribute("aria-pressed", String(b.dataset.set === v));
+  }
+
+  function renderTempChart(hours) {
+    const W = 600, H = 190, top = 26, base = 150, left = 4, right = 4;
+    const pts = hours.filter(h => h.temp != null);
+    if (!pts.length) { $("chartTemp").textContent = ""; return; }
+    const lo = Math.min(...pts.map(h => h.temp)), hi = Math.max(...pts.map(h => h.temp));
+    const stepC = hi - lo > 12 ? 5 : 2;
+    const yMin = Math.floor((lo - 1) / stepC) * stepC, yMax = Math.ceil((hi + 1) / stepC) * stepC;
+    const n = hours.length || 1, step = (W - left - right) / n;
+    const x = i => left + i * step + step / 2;
+    const y = c => base - ((c - yMin) / (yMax - yMin)) * (base - top);
+    let s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="48시간 기온">';
+    for (let v = yMin; v <= yMax; v += stepC) {
+      s += '<line class="' + (v === 0 ? "zero" : "tick") + '" x1="0" x2="' + W + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '"/>';
+      s += '<text class="axis" x="' + (W - 2) + '" y="' + (y(v) - 3).toFixed(1) + '" text-anchor="end">' + v + "°</text>";
+    }
+    const line = [];
+    hours.forEach((h, i) => {
+      if (h.hour % 6 === 0) {
+        const xs = left + i * step;
+        if (h.hour === 0 && i > 0) s += '<line class="daysep" x1="' + xs.toFixed(1) + '" x2="' + xs.toFixed(1) + '" y1="' + top + '" y2="' + base + '"/>';
+        s += '<text class="axis" x="' + (xs + 1).toFixed(1) + '" y="' + (base + 18) + '">' + (h.hour === 0 ? "0시▸" : h.hour + "시") + "</text>";
+      }
+      if (h.temp == null) return;
+      line.push(x(i).toFixed(1) + "," + y(h.temp).toFixed(1));
+      if (h.hour % 3 === 0) {
+        s += '<circle class="dot" cx="' + x(i).toFixed(1) + '" cy="' + y(h.temp).toFixed(1) + '" r="3"/>';
+        s += '<text class="tval" x="' + x(i).toFixed(1) + '" y="' + (y(h.temp) - 8).toFixed(1) + '" text-anchor="middle">' + Math.round(h.temp) + "°</text>";
+      }
+    });
+    if (line.length > 1) s += '<polyline class="tline" points="' + line.join(" ") + '"/>';
+    s += "</svg>";
+    $("chartTemp").innerHTML = s;
+  }
+
+  function dayHead(row, d) {
+    const th = document.createElement("th");
+    th.className = "day" + (d.weekend ? " weekend" : "");
+    th.scope = "row";
+    th.append(d.name);
+    const small = document.createElement("small");
+    small.textContent = d.date;
+    th.appendChild(small);
+    row.appendChild(th);
+  }
+
+  function renderWeekTemp(days) {
+    const table = $("weekTemp");
+    table.textContent = "";
+    const head = table.insertRow();
+    head.appendChild(document.createElement("th"));
+    for (let h = 0; h < 24; h += 3) {
+      const th = document.createElement("th");
+      th.textContent = h + "시";
+      head.appendChild(th);
+    }
+    const sumTh = document.createElement("th");
+    sumTh.textContent = "최고/최저";
+    sumTh.style.textAlign = "left";
+    head.appendChild(sumTh);
+    for (const d of days) {
+      const row = table.insertRow();
+      dayHead(row, d);
+      for (const b of d.blocks) {
+        const td = row.insertCell();
+        td.className = "cell t" + WX.tempLevel(b.temp) + (b.past ? " past" : "") + (b.current ? " now" : "");
+        if (!b.past && b.temp != null) td.textContent = Math.round(b.temp) + "°";
+        td.setAttribute("aria-label", d.name + " " + b.hour + "시부터 3시간 평균 기온 " + (b.temp == null ? "정보 없음" : Math.round(b.temp) + "도"));
+      }
+      const sum = row.insertCell();
+      sum.className = "sum";
+      const bold = document.createElement("b");
+      bold.textContent = t(d.max) + "/" + t(d.min);
+      sum.appendChild(bold);
+    }
   }
 
   function renderChart(hours) {
@@ -278,6 +364,8 @@
     $("nowTemp").textContent = "--°";
     $("chart48").textContent = "";
     $("week").textContent = "";
+    $("weekTemp").textContent = "";
+    $("chartTemp").textContent = "";
   }
 
   // ---- 장소 검색과 최근 장소 ----
@@ -367,6 +455,8 @@
   $("openSearch").addEventListener("click", () => ($("search").hidden ? openSearch() : closeSearch()));
   $("place").addEventListener("click", () => ($("search").hidden ? openSearch() : closeSearch()));
   $("refresh").addEventListener("click", () => refresh());
+  for (const b of document.querySelectorAll(".seg button")) b.addEventListener("click", () => setView(b.dataset.set));
+  setView(get(VIEW, "rain"));
   document.addEventListener("visibilitychange", () => {
     const s = get(KEY, null);
     if (document.visibilityState === "visible" && (!s || Date.now() - s.at > STALE)) refresh();

@@ -9,6 +9,10 @@
   --lv4: #0B57D0; --lv4-ink: #FFFFFF;
   --lv5: #6A1B9A; --lv5-ink: #FFFFFF;
   --sun: #FFF6D0; --sun-ink: #1C1C1E;
+  --t1: #1F4FA3; --t1i: #FFFFFF; --t2: #6E9BDD; --t2i: #0B1F3A; --t3: #C7DBF4; --t3i: #0B2C4A;
+  --t4: #E6EEF7; --t4i: #1C1C1E; --t5: #F3F1E4; --t5i: #1C1C1E; --t6: #FCE9C4; --t6i: #3A2600;
+  --t7: #F9CF8B; --t7i: #3A2600; --t8: #F4A65C; --t8i: #2A1400; --t9: #E3702F; --t9i: #2A1400;
+  --t10: #B3261E; --t10i: #FFFFFF; --tline: #E37400;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -22,6 +26,10 @@
     --lv4: #8AB4F8; --lv4-ink: #0B1F3A;
     --lv5: #D7AEFB; --lv5-ink: #2B0B45;
     --sun: #4A3F12; --sun-ink: #FFF4CC;
+    --t1: #1B3E7A; --t1i: #FFFFFF; --t2: #2C5590; --t2i: #FFFFFF; --t3: #2A3F5C; --t3i: #E8F0FE;
+    --t4: #2A323C; --t4i: #E8EEF5; --t5: #34322A; --t5i: #F1EFE4; --t6: #4A3B1C; --t6i: #FCE9C4;
+    --t7: #6B4A16; --t7i: #FFE8C2; --t8: #8A4D14; --t8i: #FFFFFF; --t9: #A24A1A; --t9i: #FFFFFF;
+    --t10: #B3261E; --t10i: #FFFFFF; --tline: #FDD663;
   }
 }
 * { box-sizing: border-box; }
@@ -140,3 +148,23 @@ main { max-width: 720px; margin: 0 auto; padding: max(16px, env(safe-area-inset-
 .week td.cell .mm { display: block; font-size: 10px; font-weight: 500; opacity: 0.9; margin-top: 2px; }
 
 .card .note { margin: 6px 0 0 4px; font-size: 11px; color: var(--soft); }
+.t1 { background: var(--t1); color: var(--t1i); }
+.t2 { background: var(--t2); color: var(--t2i); }
+.t3 { background: var(--t3); color: var(--t3i); }
+.t4 { background: var(--t4); color: var(--t4i); }
+.t5 { background: var(--t5); color: var(--t5i); }
+.t6 { background: var(--t6); color: var(--t6i); }
+.t7 { background: var(--t7); color: var(--t7i); }
+.t8 { background: var(--t8); color: var(--t8i); }
+.t9 { background: var(--t9); color: var(--t9i); }
+.t10 { background: var(--t10); color: var(--t10i); }
+.seg { display: flex; gap: 4px; background: var(--box); border-radius: 22px; padding: 4px; margin: 0 0 12px; }
+.seg button { flex: 1; height: 40px; border: 0; border-radius: 18px; background: none; color: var(--soft); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+[data-view][hidden] { display: none; }
+.chart48 .tline { fill: none; stroke: var(--tline); stroke-width: 2.5; stroke-linejoin: round; }
+.chart48 .dot { fill: var(--tline); }
+.chart48 .tval { fill: var(--ink); font-size: 12px; font-weight: 600; }
+.chart48 .zero { stroke: var(--soft); stroke-width: 1; }
+.tlegend .sw { padding: 2px 6px; }
+.card .t4, .card .t5 { box-shadow: inset 0 0 0 1px var(--track); }
