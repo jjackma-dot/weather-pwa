@@ -126,7 +126,7 @@
     $("nowTemp").textContent = t(m.now.temp);
     $("nowWord").textContent = WX.word(m.now.code);
     $("hiLo").textContent = "최고 " + t(m.today.max) + " · 최저 " + t(m.today.min);
-    $("rain48").textContent = "48시간 강수 " + mm(m.total48);
+    $("rain48").textContent = "48시간 강수 " + (m.approx48 ? "약 " : "") + mm(m.total48);
     const n = m.nextRain;
     $("nextRain").textContent = "☔ " + (!n ? "일주일간 비 소식 없음"
       : n.now ? "지금부터 비 소식 (" + n.prob + "%)"
@@ -148,16 +148,22 @@
   function renderChart(hours) {
     const W = 600, H = 170, top = 10, base = 140, left = 4, right = 4;
     const n = hours.length || 1, step = (W - left - right) / n, bw = Math.max(2, step - 3);
-    const maxRain = Math.max(2, Math.ceil(Math.max(0, ...hours.map(h => h.rain || 0))));
+    // 눈금: 1·2·5·10·20mm 중 4칸 이내가 되는 간격
+    const peak = Math.max(0, ...hours.map(h => h.rain || 0));
+    const stepMm = [1, 2, 5, 10, 20, 50].find(v => peak / v <= 4) || 100;
+    const maxRain = Math.max(2, Math.ceil(peak / stepMm) * stepMm);
     const y = v => base - (v / maxRain) * (base - top);
     const yp = p => base - (p / 100) * (base - top);
     let s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="48시간 강수량과 강수확률">';
     s += '<line class="grid" x1="0" x2="' + W + '" y1="' + base + '" y2="' + base + '"/>';
-    s += '<text class="axis" x="' + (W - 2) + '" y="' + (top + 10) + '" text-anchor="end">' + maxRain + "mm</text>";
+    for (let v = stepMm; v <= maxRain; v += stepMm) {
+      s += '<line class="tick" x1="0" x2="' + W + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '"/>';
+      s += '<text class="axis" x="' + (W - 2) + '" y="' + (y(v) - 3).toFixed(1) + '" text-anchor="end">' + v + "mm</text>";
+    }
     const pts = [];
     hours.forEach((h, i) => {
       const x = left + i * step;
-      if (h.rain > 0) s += '<rect class="bar" x="' + (x + 1.5).toFixed(1) + '" y="' + y(h.rain).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (base - y(h.rain)).toFixed(1) + '" rx="1.5"/>';
+      if (h.rain > 0) s += '<rect class="bar' + (h.under1 ? " u1" : "") + '" x="' + (x + 1.5).toFixed(1) + '" y="' + y(h.rain).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (base - y(h.rain)).toFixed(1) + '" rx="1.5"/>';
       if (h.prob != null) pts.push((x + step / 2).toFixed(1) + "," + yp(h.prob).toFixed(1));
       if (h.hour % 6 === 0) {
         if (h.hour === 0 && i > 0) s += '<line class="daysep" x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + top + '" y2="' + base + '"/>';
@@ -207,7 +213,7 @@
           if (b.rain > 0) {
             const r = document.createElement("span");
             r.className = "mm";
-            r.textContent = mmShort(b.rain);
+            r.textContent = (b.approx ? "~" : "") + mmShort(b.rain);
             td.appendChild(r);
           }
         }
@@ -217,7 +223,7 @@
       const sum = row.insertCell();
       sum.className = "sum";
       const bold = document.createElement("b");
-      bold.textContent = d.sum > 0 ? mm(d.sum) : "0mm";
+      bold.textContent = d.sum > 0 ? (d.approx ? "~" : "") + mm(d.sum) : "0mm";
       sum.appendChild(bold);
       sum.append(t(d.max) + "/" + t(d.min));
     }

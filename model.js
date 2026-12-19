@@ -64,12 +64,15 @@
       code: H.weather_code[i],
       cloud: H.cloud_cover ? H.cloud_cover[i] ?? null : null,
       rain: H.precipitation[i + 1] ?? null,
+      // 기상청 "1mm 미만"을 0.5mm로 잡은 시간
+      under1: !!(H.rain_under1 && H.rain_under1[i + 1]),
       prob: H.precipitation_probability[i + 1] ?? null,
     }));
     let nowIdx = hours.findIndex(h => h.ms > nowMs) - 1;
     if (nowIdx < 0) nowIdx = 0;
     const next48 = hours.slice(nowIdx, nowIdx + 48);
     const total48 = Math.round(next48.reduce((a, h) => a + (h.rain || 0), 0) * 10) / 10;
+    const approx48 = next48.some(h => h.under1 && h.rain > 0);
 
     const D = j.daily;
     const days = D.time.slice(0, 7).map((s, i) => {
@@ -82,6 +85,7 @@
           hour: b * 3,
           prob: inBlock.length ? Math.max(...inBlock.map(h => h.prob)) : null,
           rain: Math.round(inBlock.reduce((a, h) => a + (h.rain || 0), 0) * 10) / 10,
+          approx: inBlock.some(h => h.under1 && h.rain > 0),
           max1h: inBlock.reduce((a, h) => Math.max(a, h.rain || 0), 0),
           sky: skyOf(hours.filter(h => h.ms >= from && h.ms < to)),
           past: to <= nowMs,
@@ -98,6 +102,7 @@
         min: D.temperature_2m_min[i],
         code: D.weather_code[i],
         sum: Math.round(blocks.reduce((a, b) => a + b.rain, 0) * 10) / 10,
+        approx: blocks.some(b => b.approx),
         pmax: D.precipitation_probability_max[i],
         blocks,
       };
@@ -120,6 +125,7 @@
       days,
       hours: next48.map(h => ({ ...h, hour: local(h.ms).getUTCHours() })),
       total48,
+      approx48,
       nextRain,
     };
   }
@@ -130,7 +136,7 @@
   function mergeKma(j, kma) {
     if (!kma || !Array.isArray(kma.items) || !kma.items.length) return j;
     const H = j.hourly;
-    const pr = H.precipitation.slice(), pp = H.precipitation_probability.slice();
+    const pr = H.precipitation.slice(), pp = H.precipitation_probability.slice(), u1 = pr.map(() => false);
     const idx = new Map(H.time.map((s, i) => [s * 1000, i]));
     const items = kma.items.filter(x => x && isFinite(x.t)).sort((a, b) => a.t - b.t);
     let until = null;
@@ -140,12 +146,15 @@
         const i = idx.get(x.t + g * HOUR);
         if (i == null || i + 1 >= pp.length) continue;
         if (x.pop != null && isFinite(x.pop)) pp[i + 1] = x.pop;
-        if (x.pcp != null && isFinite(x.pcp)) pr[i + 1] = gap > 1 ? x.pcp / gap : x.pcp;
+        if (x.pcp != null && isFinite(x.pcp)) {
+          pr[i + 1] = gap > 1 ? x.pcp / gap : x.pcp;
+          u1[i + 1] = x.pcp === 0.5; // 중계 서버가 "1mm 미만"을 0.5로 보냄
+        }
         until = x.t + (g + 1) * HOUR;
       }
     });
     if (until == null) return j;
-    return { ...j, hourly: { ...H, precipitation: pr, precipitation_probability: pp }, kmaUntil: until, kmaBase: kma.base };
+    return { ...j, hourly: { ...H, precipitation: pr, precipitation_probability: pp, rain_under1: u1 }, kmaUntil: until, kmaBase: kma.base };
   }
 
   const api = { word, icon, level, rainLevel, buildModel, mergeKma };
